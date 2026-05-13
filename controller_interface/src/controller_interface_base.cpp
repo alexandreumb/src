@@ -115,6 +115,13 @@ void ControllerInterfaceBase::assign_interfaces(
 {
   command_interfaces_ = std::forward<decltype(command_interfaces)>(command_interfaces);
   state_interfaces_ = std::forward<decltype(state_interfaces)>(state_interfaces);
+  
+  std::cout << "start controller" << std::endl;
+  for (auto &state_interface : state_interfaces_)
+  {
+    std::cout << state_interface.get_interface_name() << std::endl;
+  }
+  std::cout << "end controller" << std::endl;
 }
 
 void ControllerInterfaceBase::release_interfaces()

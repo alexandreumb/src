@@ -16,6 +16,7 @@ using Image8Mb = fixed_size_msgs::msg::Image8Mb;
 // USE_WAITSET 0 → standard rclcpp::spin with callback (simpler, easier to integrate)
 #define USE_WAITSET         1
 #define USE_CLOCK_MONOTONIC 1
+#define REALSENSE           1
 
 std::atomic<bool> stop{false};
 void signal_handler(int) { stop = true; }
@@ -27,7 +28,11 @@ inline int64_t monotonic_now_ns()
     return static_cast<int64_t>(ts.tv_sec) * 1'000'000'000LL + ts.tv_nsec;
 }
 
-constexpr int IMG_TYPE = CV_8UC3;
+#if REALSENSE
+constexpr int      IMG_TYPE    = CV_16UC1;         
+#else
+constexpr int      IMG_TYPE    = CV_8UC3;         // bgr8, 3 bytes per pixel
+#endif
 
 // ── latency tracking ──────────────────────────────────────────────────────────
 struct LatencyStats {

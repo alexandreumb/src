@@ -1,5 +1,6 @@
 #include "fixed_size_msgs/msg/image8_mb.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include <librealsense2/rs.hpp>
 #include <opencv4/opencv2/opencv.hpp>
 #include <atomic>
 #include <csignal>
@@ -13,6 +14,7 @@ using Image8Mb = fixed_size_msgs::msg::Image8Mb;
 // When USE_CLOCK_MONOTONIC = 1 in the subscriber, set it to 1 here too.
 // Both sides must use the same clock or diffs will be meaningless.
 #define USE_CLOCK_MONOTONIC   1
+#define REALSENSE 0
 
 // ── globals for signal handling ──────────────────────────────────────────────
 std::atomic<bool> stop{false};
@@ -29,10 +31,17 @@ inline int64_t monotonic_now_ns()
 
 // ── constants — must match camera and fixed_size_msgs layout ─────────────────
 constexpr int      CAM_INDEX   = 2;
-constexpr int      IMG_WIDTH   = 640;
-constexpr int      IMG_HEIGHT  = 480;
+constexpr int      IMG_WIDTH   = 1280;
+constexpr int      IMG_HEIGHT  = 720;
+#if REALSENSE
+constexpr int      IMG_TYPE_DEPTH    = CV_16UC1;      
+constexpr int      IMG_TYPE_COLOR    = CV_8UC3;         // bgr8, 3 bytes per pixel
+constexpr size_t   PIXEL_BYTES_DEPTH = 2;
+constexpr size_t   PIXEL_BYTES_COLOR = 3;
+#else
 constexpr int      IMG_TYPE    = CV_8UC3;         // bgr8, 3 bytes per pixel
 constexpr size_t   PIXEL_BYTES = 3;
+#endif
 constexpr uint32_t CAM_FREQ_HZ = 30;              // set to known camera frequency
 
 int main(int argc, char ** argv)
@@ -50,6 +59,29 @@ int main(int argc, char ** argv)
         .best_effort()
         .durability_volatile();
 
+#if REALSENSE
+    auto pub_color = node->create_publisher<Image8Mb>("camera", qos);
+    auto pub_depth = node->create_publisher<Image8Mb>("camera_2", qos);
+
+
+    rs2::pipeline p;
+    rs2::config cfg;
+    //The depth is meters is equal to depth scale * pixel value.
+    cfg.enable_stream(RS2_STREAM_DEPTH, 1280, 720, RS2_FORMAT_Z16, 30);
+    cfg.enable_stream(RS2_STREAM_COLOR, 1280, 720, RS2_FORMAT_BGR8, 30);
+    p.start(cfg);
+    
+    // get depth scale for metadata
+    rs2::depth_sensor depth_sensor = p.get_active_profile()
+        .get_device()
+        .first<rs2::depth_sensor>();
+    float depth_scale = depth_sensor.get_depth_scale();
+    RCLCPP_INFO(node->get_logger(), "Depth scale: %.6f", depth_scale);
+
+    const size_t step_depth = IMG_WIDTH * PIXEL_BYTES_DEPTH;
+    const size_t step_color = IMG_WIDTH * PIXEL_BYTES_COLOR;
+
+#else
     auto pub = node->create_publisher<Image8Mb>("camera", qos);
 
     // ── camera init ──────────────────────────────────────────────────────────
@@ -62,7 +94,6 @@ int main(int argc, char ** argv)
     cap.set(cv::CAP_PROP_FRAME_HEIGHT, IMG_HEIGHT);
     cap.set(cv::CAP_PROP_BUFFERSIZE, 1);
 
-    // ── pre-compute sizes and validate against fixed message buffer ───────────
     const size_t step       = IMG_WIDTH * PIXEL_BYTES;
     const size_t frame_size = step * IMG_HEIGHT;
 
@@ -81,18 +112,78 @@ int main(int argc, char ** argv)
         }
     }  // probe is returned to pool here
 
+#endif
+
+    // ── pre-compute sizes and validate against fixed message buffer ───────────
+
     RCLCPP_INFO(node->get_logger(), "Camera publisher started — zero-copy path");
 
     // ── main capture + publish loop ───────────────────────────────────────────
     while (!stop && rclcpp::ok())
     {
+        
+#if REALSENSE
         // ── Step 1: borrow a loaned chunk from iceoryx ────────────────────────
-        auto loaned_msg = pub->borrow_loaned_message();
-        auto & msg      = loaned_msg.get();
+        auto loaned_msg_depth = pub_depth->borrow_loaned_message();
+        auto loaned_msg_color = pub_color->borrow_loaned_message();
+        auto & msg_depth      = loaned_msg_depth.get();
+        auto & msg_color      = loaned_msg_color.get();
 
+        rs2::frameset frames   = p.wait_for_frames();
+        rs2::depth_frame depth = frames.get_depth_frame();
+        rs2::video_frame color = frames.get_color_frame();
+
+        cv::Mat depth_frame(
+            IMG_HEIGHT,
+            IMG_WIDTH,
+            IMG_TYPE_DEPTH,
+            msg_depth.data.data()
+        );
+
+        cv::Mat color_frame(
+            IMG_HEIGHT,
+            IMG_WIDTH,
+            IMG_TYPE_COLOR,
+            msg_color.data.data()
+        );
+
+        
+        const int64_t capture_ns = monotonic_now_ns();
+        
+        RCLCPP_INFO(node->get_logger(), "data size : %lu", color.get_data_size());
+
+        memcpy(depth_frame.data, depth.get_data(), depth.get_height() * depth.get_stride_in_bytes());
+        memcpy(color_frame.data, color.get_data(), color.get_height() * color.get_stride_in_bytes());
+
+        msg_depth.timestamp    = capture_ns;
+        msg_depth.width        = IMG_WIDTH;
+        msg_depth.height       = IMG_HEIGHT;
+        msg_depth.step         = static_cast<uint32_t>(step_depth);
+        msg_depth.is_bigendian = false;
+        msg_depth.frequency    = CAM_FREQ_HZ;
+
+        msg_color.timestamp    = capture_ns;
+        msg_color.width        = IMG_WIDTH;
+        msg_color.height       = IMG_HEIGHT;
+        msg_color.step         = static_cast<uint32_t>(step_color);
+        msg_color.is_bigendian = false;
+        msg_color.frequency    = CAM_FREQ_HZ;
+
+        const int64_t time_ns = monotonic_now_ns();   
+
+        msg_depth.publish_timestamp = time_ns;
+        msg_color.publish_timestamp = time_ns;
+
+        pub_depth->publish(std::move(loaned_msg_depth));
+        pub_color->publish(std::move(loaned_msg_color));
+
+#else
         // ── Step 2: construct a cv::Mat header over iceoryx shared memory ─────
         //    No allocation — OpenCV will write directly into the loaned buffer.
         //    Width, height and type must be known before read() is called.
+        auto loaned_msg = pub->borrow_loaned_message();
+        auto & msg      = loaned_msg.get();
+
         cv::Mat frame(
             IMG_HEIGHT,
             IMG_WIDTH,
@@ -132,10 +223,15 @@ int main(int argc, char ** argv)
         msg.publish_timestamp = node->now().nanoseconds();
 #endif
         pub->publish(std::move(loaned_msg));
+
+#endif
     }
 
     RCLCPP_INFO(node->get_logger(), "Shutting down camera publisher");
+#if REALSENSE
+#else
     cap.release();
+#endif
     rclcpp::shutdown();
     return 0;
 }

@@ -51,7 +51,7 @@ void SteeringOdometry::init(const rclcpp::Time & time)
   timestamp_ = time;
 }
 
-bool SteeringOdometry::update_odometry(
+bool SteeringOdometry:: update_odometry(
   const double linear_velocity, const double angular_velocity, const double dt)
 {
   /// Integrate odometry:

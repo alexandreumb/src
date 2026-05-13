@@ -5,4 +5,4 @@ int64 publish_timestamp
 uint8 is_bigendian
 uint32 step
 uint32 frequency
-uint8[12582912] data  # 2048 * 2048 * 3
+uint8[3145728] data  # 12582912 - 2048 * 2048 * 3

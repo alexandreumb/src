@@ -23,8 +23,6 @@ hardware_interface::CallbackReturn Robot4FarmersHardware::on_init(
     for (const auto &joint : info_.joints)
     {
         joints_.emplace_back(joint.name);  // Use emplace_back, not push_back
-        joints_.back().state.position = 0.0;
-        joints_.back().state.velocity = 0.0;
         joints_.back().command.position = 0.0;
         joints_.back().command.velocity = 0.0;
     }
@@ -48,8 +46,8 @@ hardware_interface::CallbackReturn Robot4FarmersHardware::on_activate(
 
     for (auto &joint : joints_)
     {
-        joint.state.position = joint.command.position;
-        joint.state.velocity = joint.command.velocity;
+        joint.command.position = 0;
+        joint.command.velocity = 0;
     }
 
     RCLCPP_INFO(get_logger(), "Successfully activated!");
@@ -66,17 +64,6 @@ hardware_interface::CallbackReturn Robot4FarmersHardware::on_deactivate(
 hardware_interface::return_type Robot4FarmersHardware::read(
     const rclcpp::Time &, const rclcpp::Duration &period)
 {
-    for (auto &joint : joints_)
-    {
-        if (joint.joint_name.find("front") != std::string::npos)
-        {
-            joint.state.position = joint.command.position;
-        }
-        else if (joint.joint_name.find("rear") != std::string::npos)
-        {
-            joint.state.position += joint.state.velocity * period.seconds();
-        }
-    }
     return hardware_interface::return_type::OK;
 }
 

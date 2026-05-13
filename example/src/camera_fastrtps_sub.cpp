@@ -1,6 +1,7 @@
 #include "fixed_size_msgs/msg/image8_mb.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include <opencv4/opencv2/opencv.hpp>
+#include "sensor_msgs/msg/image.hpp"
 
 #include <atomic>
 #include <csignal>
@@ -16,6 +17,8 @@ using Image8Mb = fixed_size_msgs::msg::Image8Mb;
 
 #define USE_CLOCK_MONOTONIC 1
 #define PRINT               0
+#define IMAGE8MB            1
+#define REALSENSE           0
 
 static const std::string OUTPUT_DIR = std::string(getenv("HOME")) + "/latency_data";
 
@@ -29,7 +32,12 @@ inline int64_t monotonic_now_ns()
     return static_cast<int64_t>(ts.tv_sec) * 1'000'000'000LL + ts.tv_nsec;
 }
 
-constexpr int IMG_TYPE = CV_8UC3;
+#if REALSENSE
+constexpr int      IMG_TYPE    = CV_16UC1;         
+#else
+constexpr int      IMG_TYPE    = CV_8UC3;         // bgr8, 3 bytes per pixel
+#endif
+
 void process_image(const cv::Mat & img) { (void)img; }
 
 std::string make_csv_path()
@@ -82,12 +90,23 @@ int main(int argc, char ** argv)
         .best_effort()
         .durability_volatile();
 
+#if IMAGE8MB
     auto sub = node->create_subscription<Image8Mb>(
-        "camera", qos,
+        "camera/color/image_raw", qos,
         [](const Image8Mb::SharedPtr) {}
     );
-
+    
     auto msg = std::make_unique<Image8Mb>();
+
+#else
+    auto sub = node->create_subscription<sensor_msgs::msg::Image>(
+        "/camera/color/image_raw", qos,
+        [](const sensor_msgs::msg::Image::SharedPtr) {}
+    );
+
+    auto msg = std::make_unique<sensor_msgs::msg::Image>();
+
+#endif
 
     std::vector<double> full_us_vec;
     std::vector<double> transport_us_vec;
@@ -120,23 +139,28 @@ int main(int argc, char ** argv)
         const int64_t receive_ns = node->now().nanoseconds();
 #endif
 
+#if IMAGE8MB
         const double full_us      = static_cast<double>(receive_ns - msg->timestamp)         / 1000.0;
         const double transport_us = static_cast<double>(receive_ns - msg->publish_timestamp) / 1000.0;
+        transport_us_vec.push_back(transport_us);
+        total_transport_us += transport_us;
+        min_transport_us    = std::min(min_transport_us, transport_us);
+        max_transport_us    = std::max(max_transport_us, transport_us);
+#else
+        const int64_t stamp_ns = static_cast<int64_t>(msg->header.stamp.sec) * 1'000'000'000LL
+                            + static_cast<int64_t>(msg->header.stamp.nanosec);
+        const double full_us      = static_cast<double>(receive_ns - stamp_ns)         / 1000.0;
+#endif
 
-        // Need to change the image default message to also send the id of the image before doing this
-        // Also need to add the logic to the publisher
+// Need to change the image default message to also send the id of the image before doing this
+// Also need to add the logic to the publisher
 //        if (msg->publish_timestamp - 1 > previous_id && previous_id != -1) {
 //            skipped += static_cast<int>(msg->publish_timestamp - previous_id - 1);
 //        }
 //        previous_id = static_cast<int>(msg->publish_timestamp);
 
         full_us_vec.push_back(full_us);
-        transport_us_vec.push_back(transport_us);
-
         total_full_us      += full_us;
-        total_transport_us += transport_us;
-        min_transport_us    = std::min(min_transport_us, transport_us);
-        max_transport_us    = std::max(max_transport_us, transport_us);
         ++frame_count;
 
         cv::Mat img(
@@ -162,15 +186,19 @@ int main(int argc, char ** argv)
 
     if (frame_count > 0) {
         const double avg_full      = total_full_us      / static_cast<double>(frame_count);
+#if IMAGE8MB
         const double avg_transport = total_transport_us / static_cast<double>(frame_count);
+#endif
         RCLCPP_INFO(node->get_logger(), "──────────────────────────────────────────");
         RCLCPP_INFO(node->get_logger(), "Transport time summary");
         RCLCPP_INFO(node->get_logger(), "  Frames received      : %lu",   frame_count);
         RCLCPP_INFO(node->get_logger(), "  Full latency   A→D   : %.1f us (%.3f ms)", avg_full,      avg_full      / 1000.0);
+#if IMAGE8MB
         RCLCPP_INFO(node->get_logger(), "  Transport only B→D   : %.1f us (%.3f ms)", avg_transport, avg_transport / 1000.0);
         RCLCPP_INFO(node->get_logger(), "  Transport min B→D    : %.1f us", min_transport_us);
         RCLCPP_INFO(node->get_logger(), "  Transport max B→D    : %.1f us", max_transport_us);
-//        RCLCPP_INFO(node->get_logger(), "  Skipped frames       : %d",     skipped);
+#endif
+        //        RCLCPP_INFO(node->get_logger(), "  Skipped frames       : %d",     skipped);
         RCLCPP_INFO(node->get_logger(), "  CSV saved to         : %s",     csv_path.c_str());
         RCLCPP_INFO(node->get_logger(), "──────────────────────────────────────────");
     } else {

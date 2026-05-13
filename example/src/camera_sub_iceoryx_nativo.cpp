@@ -37,10 +37,15 @@ static const std::string OUTPUT_DIR = std::string(getenv("HOME")) + "/latency_da
 #define USE_RT_SCHEDULING    0
 #define USE_CPU_AFFINITY     0
 #define USE_BUSY_WAIT        1   // 0 = WaitSet-like blocking, 1 = tight spin
+#define REALSENSE            1
 
 constexpr int      SUBSCRIBER_CORE = 3;
 constexpr int      RT_PRIORITY     = 80;
-constexpr int      IMG_TYPE        = CV_8UC3;
+#if REALSENSE
+constexpr int      IMG_TYPE    = CV_16UC1;         
+#else
+constexpr int      IMG_TYPE    = CV_8UC3;         // bgr8, 3 bytes per pixel
+#endif
 
 // ── globals ───────────────────────────────────────────────────────────────────
 std::atomic<bool> stop{false};
@@ -218,7 +223,7 @@ int main(int argc, char ** argv)
             full_us_vec.push_back(full_us);
             transport_us_vec.push_back(transport_us);  
             
-            total_full_us     += full_us;
+            total_full_us      += full_us;
             total_transport_us += transport_us;
             min_transport_us    = std::min(min_transport_us, transport_us);
             max_transport_us    = std::max(max_transport_us, transport_us);

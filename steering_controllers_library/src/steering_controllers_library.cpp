@@ -322,7 +322,7 @@ SteeringControllersLibrary::state_interface_configuration() const
   controller_interface::InterfaceConfiguration state_interfaces_config;
   state_interfaces_config.type = controller_interface::interface_configuration_type::INDIVIDUAL;
 
-  state_interfaces_config.names.reserve(nr_state_itfs_);
+  state_interfaces_config.names.reserve(nr_state_itfs_ + 3);
   const auto traction_wheels_feedback = params_.position_feedback
                                           ? hardware_interface::HW_IF_POSITION
                                           : hardware_interface::HW_IF_VELOCITY;
@@ -423,7 +423,7 @@ controller_interface::return_type SteeringControllersLibrary::update_and_write_c
 
   update_odometry(period);
 
-  // MOVE ROBOT
+// MOVE ROBOT
 
   // Limit velocities and accelerations:
   // TODO(destogl): add limiter for the velocities

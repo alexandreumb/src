@@ -330,6 +330,7 @@ namespace joint_state_broadcaster
       const std::unordered_map<std::string, std::unordered_map<std::string, double>> &map,
       const std::string &name, const std::string &interface_name)
   {
+
     const auto &interfaces_and_values = map.at(name);
     const auto interface_and_value = interfaces_and_values.find(interface_name);
     if (interface_and_value != interfaces_and_values.cend())

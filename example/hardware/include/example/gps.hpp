@@ -28,10 +28,10 @@ namespace example
         std::string joint_name;
         GPSData state;
     };
-    class ExampleHardware : public hardware_interface::SensorInterface
+    class GpsHardware : public hardware_interface::SensorInterface
     {
     public:
-        RCLCPP_SHARED_PTR_DEFINITIONS(ExampleHardware)
+        RCLCPP_SHARED_PTR_DEFINITIONS(GpsHardware)
 
         // Lifecycle hooks
         hardware_interface::CallbackReturn on_init(
@@ -80,6 +80,7 @@ namespace example
 
         // Maps for joint states and commands
         std::unordered_map<std::string, Joint> map_;
+        std::mutex gps_mutex;
     };
 
 } // namespace example

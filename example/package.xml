@@ -20,6 +20,7 @@
   <depend>pluginlib</depend>
 
   <exec_depend>ackermann_steering_controller</exec_depend>
+  <exec_depend>robot_steering_controller</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>joint_state_broadcaster</exec_depend>
   <exec_depend>gps_sensor_broadcaster</exec_depend>

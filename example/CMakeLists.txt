@@ -27,14 +27,32 @@ include_directories(
   ${OpenCV_INCLUDE_DIRS}
 )
 
+install(
+  DIRECTORY worlds/
+  DESTINATION share/${PROJECT_NAME}/worlds
+)
+
+add_executable(try src/try.cpp)
+# Link dependencies
+ament_target_dependencies(try rclcpp sensor_msgs std_msgs fixed_size_msgs)
 # ----------------------------
 # Camera nodes
 # ----------------------------
 add_executable(camera1_pub src/camera1_pub.cpp)
-ament_target_dependencies(camera1_pub
-  rclcpp OpenCV fixed_size_msgs realsense2
-)
+ament_target_dependencies(camera1_pub rclcpp OpenCV fixed_size_msgs realsense2)
 target_link_libraries(camera1_pub iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh ${realsense2_LIBRARY})
+
+add_executable(camera_2 src/camera_2_image_pub.cpp)
+ament_target_dependencies(camera_2 rclcpp fixed_size_msgs sensor_msgs OpenCV)
+target_link_libraries(camera_2 iceoryx_posh::iceoryx_posh iceoryx_hoofs::iceoryx_hoofs)
+
+add_executable(camera_bridge src/camera_bridge.cpp)
+ament_target_dependencies(camera_bridge rclcpp fixed_size_msgs sensor_msgs OpenCV)
+target_link_libraries(camera_bridge iceoryx_posh::iceoryx_posh iceoryx_hoofs::iceoryx_hoofs)
+
+add_executable(camera_sub_nav2 src/camera_sub_nav2.cpp)
+ament_target_dependencies(camera_sub_nav2 rclcpp sensor_msgs OpenCV)
+target_link_libraries(camera_sub_nav2 iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh)
 
 # Install Python modules
 ament_python_install_package(robot_control)
@@ -43,19 +61,23 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
 )
 
-add_executable(camera1_sub src/camera1_sub.cpp)
-ament_target_dependencies(camera1_sub rclcpp OpenCV fixed_size_msgs)
-target_link_libraries(camera1_sub iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh)
+add_executable(camera_sub_iceoryx_nativo src/camera_sub_iceoryx_nativo.cpp)
+ament_target_dependencies(camera_sub_iceoryx_nativo rclcpp OpenCV fixed_size_msgs)
+target_link_libraries(camera_sub_iceoryx_nativo iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh)
 # add to CMakeLists.txt temporarily
-# target_compile_options(camera1_sub PRIVATE -fsanitize=address)
-# target_link_options(camera1_sub PRIVATE -fsanitize=address)
+# target_compile_options(camera1_sub_iceoryx_nativo PRIVATE -fsanitize=address)
+# target_link_options(camera1_sub_iceoryx_nativo PRIVATE -fsanitize=address)
+
+add_executable(camera_sub_ros2_iceoryx src/camera_sub_ros2_iceoryx.cpp)
+ament_target_dependencies(camera_sub_ros2_iceoryx rclcpp OpenCV fixed_size_msgs)
+target_link_libraries(camera_sub_ros2_iceoryx iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh)
 
 add_executable(camera_fastrtps_pub src/camera_fastrtps_pub.cpp)
-ament_target_dependencies(camera_fastrtps_pub rclcpp OpenCV fixed_size_msgs realsense2)
+ament_target_dependencies(camera_fastrtps_pub rclcpp OpenCV fixed_size_msgs realsense2 sensor_msgs)
 target_link_libraries(camera_fastrtps_pub iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh ${realsense2_LIBRARY})
 
 add_executable(camera_fastrtps_sub src/camera_fastrtps_sub.cpp)
-ament_target_dependencies(camera_fastrtps_sub rclcpp OpenCV fixed_size_msgs)
+ament_target_dependencies(camera_fastrtps_sub rclcpp OpenCV fixed_size_msgs sensor_msgs)
 target_link_libraries(camera_fastrtps_sub iceoryx_hoofs::iceoryx_hoofs iceoryx_posh::iceoryx_posh)
 
 # ── CycloneDDS camera publisher ───────────────────────────────────────────────
@@ -89,7 +111,7 @@ install(TARGETS
 # GPS hardware plugin (for simulation)
 # ----------------------------
 add_library(example SHARED 
-    hardware/example.cpp
+    hardware/gps.cpp
     hardware/robot.cpp)
 target_include_directories(example PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/hardware/include>
@@ -104,7 +126,7 @@ pluginlib_export_plugin_description_file(hardware_interface example.xml)
 # Install targets
 # ----------------------------
 install(TARGETS
-  camera1_pub camera1_sub camera_fastrtps_pub camera_fastrtps_sub
+  camera1_pub camera_bridge camera_sub_nav2 camera_sub_ros2_iceoryx camera_sub_iceoryx_nativo camera_fastrtps_pub camera_fastrtps_sub try camera_2
   RUNTIME DESTINATION lib/${PROJECT_NAME}
 )
 

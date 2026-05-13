@@ -10,7 +10,7 @@
 namespace example
 {
 
-    hardware_interface::CallbackReturn ExampleHardware::on_init(
+    hardware_interface::CallbackReturn GpsHardware::on_init(
         const hardware_interface::HardwareInfo &info)
     {
         if (hardware_interface::SensorInterface::on_init(info) !=
@@ -19,7 +19,7 @@ namespace example
             return hardware_interface::CallbackReturn::ERROR;
         }
 
-        RCLCPP_INFO(get_logger(), "Initializing ExampleHardware");
+        RCLCPP_INFO(get_logger(), "Initializing GpsHardware");
 
         map_.clear();
 
@@ -37,14 +37,14 @@ namespace example
         return hardware_interface::CallbackReturn::SUCCESS;
     }
 
-    hardware_interface::CallbackReturn ExampleHardware::on_configure(
+    hardware_interface::CallbackReturn GpsHardware::on_configure(
         const rclcpp_lifecycle::State &)
     {
-        RCLCPP_INFO(get_logger(), "Configuring ExampleHardware");
+        RCLCPP_INFO(get_logger(), "Configuring GpsHardware");
         return hardware_interface::CallbackReturn::SUCCESS;
     }
 
-    hardware_interface::CallbackReturn ExampleHardware::on_activate(
+    hardware_interface::CallbackReturn GpsHardware::on_activate(
         const rclcpp_lifecycle::State &)
     {
         RCLCPP_INFO(get_logger(), "Activating ...please wait... 1");
@@ -52,16 +52,10 @@ namespace example
         for (auto &joint : map_)
         {
 
-            if (joint.second.joint_name.find("latitude") != std::string::npos)
+            if (joint.second.joint_name.find("gps_sensor") != std::string::npos)
             {
                 joint.second.state.latitude = 0.0;
-            }
-            else if (joint.second.joint_name.find("longitude") != std::string::npos)
-            {
                 joint.second.state.longitude = 0.0;
-            }
-            else if (joint.second.joint_name.find("altitude") != std::string::npos)
-            {
                 joint.second.state.altitude = 0.0;
             }
         }
@@ -71,34 +65,34 @@ namespace example
         return hardware_interface::CallbackReturn::SUCCESS;
     }
 
-    hardware_interface::CallbackReturn ExampleHardware::on_deactivate(
+    hardware_interface::CallbackReturn GpsHardware::on_deactivate(
         const rclcpp_lifecycle::State &)
     {
-        RCLCPP_INFO(get_logger(), "Deactivating ExampleHardware");
+        RCLCPP_INFO(get_logger(), "Deactivating GpsHardware");
         // optionally reset internal state here
         return hardware_interface::CallbackReturn::SUCCESS;
     }
 
-    hardware_interface::return_type ExampleHardware::read(
+    hardware_interface::return_type GpsHardware::read(
         const rclcpp::Time &, const rclcpp::Duration &)
     {
         // Here you could read sensors and update state_map_
-        RCLCPP_DEBUG(get_logger(), "Reading state from ExampleHardware");
+        RCLCPP_DEBUG(get_logger(), "Reading state from GpsHardware");
 
         for (auto &joint : map_)
         {
             if (joint.second.joint_name.find("gps_sensor") != std::string::npos)
             {
                 joint.second.state.latitude += 0.1;
-                joint.second.state.longitude += 0.1;
-                joint.second.state.altitude += 0.1;
+                joint.second.state.longitude += 0.2;
+                joint.second.state.altitude += 0.3;
             }
         }
 
         return hardware_interface::return_type::OK;
     }
 
-    std::vector<hardware_interface::StateInterface> ExampleHardware::export_state_interfaces()
+    std::vector<hardware_interface::StateInterface> GpsHardware::export_state_interfaces()
     {
         std::vector<hardware_interface::StateInterface> state_interfaces;
 
@@ -127,40 +121,40 @@ namespace example
         return state_interfaces;
     }
 
-    rclcpp::Clock ExampleHardware::get_clock()
+    rclcpp::Clock GpsHardware::get_clock()
     {
         return rclcpp::Clock(RCL_ROS_TIME);
     }
 
-    rclcpp::Logger ExampleHardware::get_logger()
+    rclcpp::Logger GpsHardware::get_logger()
     {
-        return rclcpp::get_logger("ExampleHardware");
+        return rclcpp::get_logger("GpsHardware");
     }
 
-    double ExampleHardware::get_state(const std::string &name)
+    double GpsHardware::get_state(const std::string &name)
     {
         for (const auto &joint : map_)
         {
             if (joint.second.joint_name == name)
             {
-                return joint.second.state.latitude; // Example: return latitude
+                return joint.second.state.latitude; // Gps: return latitude
             }
         }
         return 0.0;
     }
 
-    void ExampleHardware::set_state(const std::string &name, double value)
+    void GpsHardware::set_state(const std::string &name, double value)
     {
         for (auto &joint : map_)
         {
             if (joint.second.joint_name == name)
             {
-                joint.second.state.latitude = value; // Example: set latitude
+                joint.second.state.latitude = value; // Gps: set latitude
             }
         }
     }
 
-} // namespace gps
+} // namespace example
 
 #include "pluginlib/class_list_macros.hpp"
-PLUGINLIB_EXPORT_CLASS(example::ExampleHardware, hardware_interface::SensorInterface)
+PLUGINLIB_EXPORT_CLASS(example::GpsHardware, hardware_interface::SensorInterface)
